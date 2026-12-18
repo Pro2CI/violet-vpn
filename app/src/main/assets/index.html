@@ -417,7 +417,7 @@
     }
 
     function toggleVPN() {
-      if (state.connecting) = true;
+      if (state.connecting) return;
 
       const btn = document.getElementById('power-btn');
       const icon = document.getElementById('power-icon');
@@ -441,6 +441,8 @@
           state.connecting = false;
           state.connected = true;
           state.sessionSeconds = 0;
+
+          if (window.AndroidVPN) { window.AndroidVPN.connect(); }
 
           btn.classList.add('power-glow-active');
           icon.classList.replace('text-violet-300/70', 'text-fuchsia-300');
@@ -470,6 +472,8 @@
       } else {
         state.connected = false;
         clearInterval(state.sessionInterval);
+
+        if (window.AndroidVPN) { window.AndroidVPN.disconnect(); }
 
         btn.classList.remove('power-glow-active');
         icon.classList.replace('text-fuchsia-300', 'text-violet-300/70');
