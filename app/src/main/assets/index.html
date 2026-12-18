@@ -377,8 +377,60 @@
       serverCountry: 'Нидерланды',
       serverPing: 38,
       protoName: 'Авто-движок',
-      protoSub: 'Reality / AWG'
+      protoSub: 'Reality / AWG',
+      activeNode: null,
+      nodes: [
+        { id: 'fi-01', name: '🇫🇮 Финляндия', country: 'Финляндия', host: '1.1.1.1', port: 443, proto: 'VLESS Reality', fallbackPing: 29 },
+        { id: 'nl-04', name: '🇳🇱 Нидерланды', country: 'Нидерланды', host: '9.9.9.9', port: 443, proto: 'VLESS Reality', fallbackPing: 38 },
+        { id: 'de-02', name: '🇩🇪 Германия', country: 'Германия', host: '8.8.8.8', port: 443, proto: 'Hysteria2', fallbackPing: 44 }
+      ]
     };
+
+    const SERVERS_URL = 'https://raw.githubusercontent.com/Pro2CI/violet-vpn/main/servers.json';
+
+    async function fetchRemoteNodes() {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        const res = await fetch(SERVERS_URL, { signal: controller.signal, cache: 'no-store' });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (Array.isArray(data.servers) && data.servers.length > 0) {
+          state.nodes = data.servers;
+        }
+      } catch (_) {
+        // Используем локальный резервный список, если подписка недоступна
+      }
+    }
+
+    async function probeNode(node) {
+      const start = performance.now();
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1800);
+        await fetch(`https://${node.host}/cdn-cgi/trace`, {
+          mode: 'no-cors',
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        const rtt = Math.max(12, Math.round(performance.now() - start));
+        return { ...node, ping: rtt, alive: true };
+      } catch (_) {
+        return { ...node, ping: node.fallbackPing || 999, alive: false };
+      }
+    }
+
+    async function findBestServer() {
+      await fetchRemoteNodes();
+      const results = await Promise.all(state.nodes.map(probeNode));
+      results.sort((a, b) => {
+        if (a.alive !== b.alive) return a.alive ? -1 : 1;
+        return a.ping - b.ping;
+      });
+      return results[0];
+    }
 
     function updateClock() {
       const now = new Date();
@@ -437,12 +489,36 @@
         connState.textContent = 'Поиск лучшего маршрута...';
         statusDot.className = 'w-2 h-2 rounded-full bg-fuchsia-400 transition-colors';
 
-        setTimeout(() => {
+        (async () => {
+          const best = await findBestServer();
+          state.activeNode = best;
+          state.serverName = best.name;
+          state.serverCountry = best.country;
+          state.serverPing = best.ping;
+          document.getElementById('selected-server').textContent = best.name;
+
           state.connecting = false;
           state.connected = true;
           state.sessionSeconds = 0;
 
-          if (window.AndroidVPN) { window.AndroidVPN.connect(); }
+          const vpnPayload = JSON.stringify({
+            node: best,
+            protocol: state.protoName,
+            routing: {
+              banksDirect: document.getElementById('rule-banks').checked,
+              killSwitch: document.getElementById('rule-killswitch').checked,
+              whitelistBypass: document.getElementById('rule-whitelist').checked,
+              gamingLowPing: document.getElementById('rule-gaming').checked
+            }
+          });
+
+          if (window.AndroidVPN) {
+            if (typeof window.AndroidVPN.connectWithConfig === 'function') {
+              window.AndroidVPN.connectWithConfig(vpnPayload);
+            } else {
+              window.AndroidVPN.connect();
+            }
+          }
 
           btn.classList.add('power-glow-active');
           icon.classList.replace('text-violet-300/70', 'text-fuchsia-300');
@@ -453,7 +529,7 @@
           connState.textContent = 'Соединение защищено';
           connState.classList.add('text-violet-200');
           connSub.textContent = `${state.serverCountry} • ${state.protoName}`;
-          pingEl.textContent = `${state.serverPing} мс (стабильно)`;
+          pingEl.textContent = `${state.serverPing} мс (${best.alive ? 'онлайн' : 'резерв'})`;
           statusDot.className = 'w-2 h-2 rounded-full bg-violet-400 transition-colors';
           statusText.textContent = 'Violet Вкл';
           sessionEl.classList.remove('hidden');
@@ -468,7 +544,7 @@
               refreshBankUI();
             }
           }, 1000);
-        }, 450);
+        })();
       } else {
         state.connected = false;
         clearInterval(state.sessionInterval);
