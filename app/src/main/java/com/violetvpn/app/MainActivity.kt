@@ -11,15 +11,20 @@ import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
+/**
+ * Главная активность приложения Violet VPN.
+ * Отображает WebView с интерфейсом и связывает кнопки в HTML с системным VpnService.
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var pendingConfigJson: String? = null
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            startVpnService()
+            startVpnService(pendingConfigJson)
         }
     }
 
@@ -35,9 +40,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(webView)
     }
 
-    private fun startVpnService() {
+    private fun startVpnService(configJson: String? = null) {
         val intent = Intent(this, VioletVpnService::class.java).apply {
             action = VioletVpnService.ACTION_CONNECT
+            if (!configJson.isNullOrBlank()) {
+                putExtra(VioletVpnService.EXTRA_CONFIG, configJson)
+            }
         }
         startService(intent)
     }
@@ -49,15 +57,25 @@ class MainActivity : AppCompatActivity() {
         startService(intent)
     }
 
+    /**
+     * JS-мост, доступный из index.html как window.AndroidVPN
+     */
     inner class VpnJsBridge {
+
         @JavascriptInterface
         fun connect() {
+            connectWithConfig("")
+        }
+
+        @JavascriptInterface
+        fun connectWithConfig(configJson: String) {
             runOnUiThread {
+                pendingConfigJson = configJson
                 val prepareIntent = VpnService.prepare(this@MainActivity)
                 if (prepareIntent != null) {
                     vpnPermissionLauncher.launch(prepareIntent)
                 } else {
-                    startVpnService()
+                    startVpnService(configJson)
                 }
             }
         }
