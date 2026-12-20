@@ -35,3 +35,8 @@ jobs:
         with:
           name: Violet-VPN-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Inspect libbox.aar API
+        run: |
+          unzip -o app/libs/libbox.aar classes.jar -d /tmp/libbox
+          javap -cp /tmp/libbox/classes.jar io.nekohasekai.libbox.Libbox
+          javap -cp /tmp/libbox/classes.jar io.nekohasekai.libbox.BoxService
