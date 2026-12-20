@@ -48,7 +48,4 @@ jobs:
           else
             echo "ERROR: app/libs/libbox.aar is not a valid zip/AAR archive"
           fi
-# ... existing code ...
-
-
-Если в логе окажется текст `version [https://git-lfs.github.com/](https://git-lfs.github.com/)...` или HTML — замени `app/libs/libbox.aar` на реальный `.aar` (или включи `lfs: true` в `actions/checkout@v4`, если файл хранится в LFS).
+# ... existing code ... #
