@@ -35,8 +35,20 @@ jobs:
         with:
           name: Violet-VPN-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+      # ... existing code ...
       - name: Inspect libbox.aar API
         run: |
-          unzip -o app/libs/libbox.aar classes.jar -d /tmp/libbox
-          javap -cp /tmp/libbox/classes.jar io.nekohasekai.libbox.Libbox
-          javap -cp /tmp/libbox/classes.jar io.nekohasekai.libbox.BoxService
+          ls -lh app/libs/libbox.aar
+          file app/libs/libbox.aar || true
+          head -c 200 app/libs/libbox.aar; echo ""
+          if unzip -tq app/libs/libbox.aar >/dev/null 2>&1; then
+            unzip -o app/libs/libbox.aar classes.jar -d /tmp/libbox
+            javap -cp /tmp/libbox/classes.jar io.nekohasekai.libbox.Libbox || true
+            javap -cp /tmp/libbox/classes.jar io.nekohasekai.libbox.BoxService || true
+          else
+            echo "ERROR: app/libs/libbox.aar is not a valid zip/AAR archive"
+          fi
+# ... existing code ...
+```eof
+
+Если в логе окажется текст `version [https://git-lfs.github.com/](https://git-lfs.github.com/)...` или HTML — замени `app/libs/libbox.aar` на реальный `.aar` (или включи `lfs: true` в `actions/checkout@v4`, если файл хранится в LFS).
