@@ -1,0 +1,30 @@
+name: Build libbox.aaron:workflow_dispatch:inputs:singbox_ref:description: "Git tag or branch of SagerNet/sing-box (e.g. v1.14.10)"required: truedefault: "v1.14.10"jobs:build-aar:runs-on: ubuntu-lateststeps:- name: Set up Gouses: actions/setup-go@v5with:go-version: "1.24"  - name: Set up Android SDK & NDK
+    uses: android-actions/setup-android@v3
+
+  - name: Install NDK & gomobile
+    run: |
+      yes | sdkmanager --licenses >/dev/null
+      sdkmanager "ndk;27.2.12479018"
+      go install -tags shared github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+      go install -tags shared github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+      echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+  - name: Clone sing-box
+    run: |
+      git clone --depth 1 --branch "${{ inputs.singbox_ref }}" https://github.com/SagerNet/sing-box.git /tmp/sing-box
+
+  - name: Build libbox.aar
+    env:
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
+    run: |
+      cd /tmp/sing-box
+      gomobile init
+      # В зависимости от версии sing-box пакет может находиться в ./experimental/libbox
+      gomobile bind -v -target=android -androidapi=21 -o /tmp/libbox.aar ./experimental/libbox
+      ls -lh /tmp/libbox.aar
+
+  - name: Upload libbox.aar artifact
+    uses: actions/upload-artifact@v4
+    with:
+      name: libbox-aar
+      path: /tmp/libbox.aar
