@@ -25,10 +25,10 @@ object VpnNotificationHelper {
 
         val channel = NotificationChannel(
             CHANNEL_ID,
-            context.getString(R.string.vpn_notification_channel_name),
+            "Violet VPN Tunnel",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = context.getString(R.string.vpn_notification_channel_desc)
+            description = "Уведомление об активном VPN-соединении"
             setShowBadge(false)
             enableLights(false)
             enableVibration(false)
@@ -60,8 +60,8 @@ object VpnNotificationHelper {
         )
 
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_vpn_shield)
-            .setContentTitle(context.getString(R.string.app_name))
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("Violet VPN")
             .setContentText(statusText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -70,8 +70,8 @@ object VpnNotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPendingIntent)
             .addAction(
-                R.drawable.ic_vpn_shield,
-                context.getString(R.string.vpn_action_disconnect),
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Отключить",
                 disconnectPendingIntent
             )
             .build()
