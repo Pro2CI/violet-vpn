@@ -21,6 +21,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Discover working subscriptions
+        run: python scripts/discover_sources.py
+      
       - name: Fetch and verify free nodes
         run: python scripts/update_nodes.py
 
@@ -33,5 +36,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add free_nodes.txt
+          git add sources.txt
           git commit -m "chore: auto-update free VPN nodes"
           git push
