@@ -84,9 +84,12 @@ class LibboxBridge(
      */
     fun start(
         configJson: String,
-        sessionName: String,
-        routing: RoutingOptions
+        sessionName: String
     ): Boolean {
+        if (boxServiceInstance != null) {
+            Log.w(TAG, "BoxService is already running")
+            return true
+        }
         val cls = libboxClass ?: return false
         ensureSetup(service)
 
@@ -95,7 +98,7 @@ class LibboxBridge(
             platformInterfaceClass.classLoader,
             arrayOf(platformInterfaceClass)
         ) { _, method, args ->
-            handlePlatformCallback(method, args, sessionName, routing)
+            handlePlatformCallback(method, args, sessionName)
         }
 
         val newServiceMethod = cls.methods.firstOrNull {
@@ -142,11 +145,10 @@ class LibboxBridge(
     private fun handlePlatformCallback(
         method: Method,
         args: Array<out Any?>?,
-        sessionName: String,
-        routing: RoutingOptions
+        sessionName: String
     ): Any? {
         return when (method.name) {
-            "openTun" -> openTunFromOptions(args?.firstOrNull(), sessionName, routing)
+            "openTun" -> openTunFromOptions(args?.firstOrNull(), sessionName)
             "autoDetectInterfaceControl" -> {
                 val fd = (args?.firstOrNull() as? Number)?.toInt() ?: -1
                 if (fd >= 0) {
@@ -237,8 +239,7 @@ class LibboxBridge(
 
     private fun openTunFromOptions(
         tunOptions: Any?,
-        sessionName: String,
-        routing: RoutingOptions
+        sessionName: String
     ): Int {
         val builder = service.Builder()
             .setSession(sessionName)
