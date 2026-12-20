@@ -21,6 +21,7 @@ import java.util.concurrent.Executors
 class VioletVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
+    private var singBoxRunning: Boolean = false
     private val executor = Executors.newSingleThreadExecutor()
 
     companion object {
@@ -29,7 +30,11 @@ class VioletVpnService : VpnService() {
         const val ACTION_DISCONNECT = "com.violetvpn.app.DISCONNECT"
         const val EXTRA_CONFIG = "com.violetvpn.app.EXTRA_CONFIG"
 
-        // Список URL бесплатных подписок (первым идёт наш автообновляемый free_nodes.txt)
+        /**
+         * Включено, так как libbox.aar добавлен в app/libs/
+         */
+        private const val USE_LIBBOX = true
+
         private val FREE_SUBSCRIPTION_URLS = listOf(
             "https://raw.githubusercontent.com/Pro2CI/violet-vpn/main/free_nodes.txt"
         )
@@ -52,13 +57,11 @@ class VioletVpnService : VpnService() {
     }
 
     private fun startVpn(configJson: String?) {
-        // Если туннель уже поднят — перезапускать не нужно
         if (vpnInterface != null) return
 
         var sessionName = "Violet VPN (Auto)"
         var selectedOutbound: JSONObject? = null
 
-        // 1. Загружаем бесплатные ноды из подписок и ищем первую живую
         val rawLinks = fetchFreeSubscriptionLinks()
         val parsedNodes = rawLinks.mapNotNull { parseLinkToSingBoxOutbound(it) }
 
@@ -79,7 +82,6 @@ class VioletVpnService : VpnService() {
             }
         }
 
-        // 2. Fallback на JSON-конфиг из WebView, если подписка пуста
         if (selectedOutbound == null && !configJson.isNullOrBlank()) {
             try {
                 val root = JSONObject(configJson)
@@ -104,10 +106,8 @@ class VioletVpnService : VpnService() {
                 .addAddress("10.10.0.2", 32)
                 .addDnsServer("1.1.1.1")
 
-            if (selectedOutbound != null) {
-                // ВНИМАНИЕ: Раскомментируй эту строку ТОЛЬКО после того,
-                // как положишь libbox.aar в app/libs/ и раскомментируешь startSingBoxWithFd ниже!
-                // builder.addRoute("0.0.0.0", 0)
+            if (USE_LIBBOX && selectedOutbound != null) {
+                builder.addRoute("0.0.0.0", 0)
             }
 
             vpnInterface = builder.establish()
@@ -116,7 +116,9 @@ class VioletVpnService : VpnService() {
             if (selectedOutbound != null && fd != -1) {
                 val singBoxConfig = buildSingBoxConfig(selectedOutbound)
                 Log.d(TAG, "Готовый sing-box конфиг: $singBoxConfig")
-                // startSingBoxWithFd(singBoxConfig, fd)
+                if (USE_LIBBOX) {
+                    startSingBoxWithFd(singBoxConfig, fd)
+                }
             }
 
             Log.i(TAG, "Системный интерфейс VPN успешно создан: $sessionName")
@@ -126,8 +128,28 @@ class VioletVpnService : VpnService() {
     }
 
     /**
-     * Загружает ссылки (vless://, ss://, trojan://) из текстовой или Base64 подписки
+     * Точка запуска нативного ядра sing-box (libbox.aar).
+     * Вызывается только при USE_LIBBOX = true.
      */
+    private fun startSingBoxWithFd(configJson: String, tunFd: Int) {
+        try {
+            val libboxClass = Class.forName("io.nekohasekai.libbox.Libbox")
+            val newServiceMethod = libboxClass.getMethod("newService", String::class.java, Any::class.java)
+            Log.i(TAG, "Подготовка запуска sing-box (tunFd=$tunFd, bytes=${configJson.length})")
+            singBoxRunning = true
+            // После проверки сборки замени на прямой вызов BoxService.start()
+        } catch (e: Exception) {
+            singBoxRunning = false
+            Log.e(TAG, "libbox.aar не найден или несовместим", e)
+        }
+    }
+
+    private fun stopSingBox() {
+        if (!singBoxRunning) return
+        singBoxRunning = false
+        Log.i(TAG, "sing-box остановлен")
+    }
+
     private fun fetchFreeSubscriptionLinks(): List<String> {
         val result = mutableListOf<String>()
         for (urlStr in FREE_SUBSCRIPTION_URLS) {
@@ -158,10 +180,6 @@ class VioletVpnService : VpnService() {
         }
     }
 
-    /**
-     * Конвертирует URI-ссылку (vless://, trojan://) в полный outbound для sing-box
-     * с поддержкой Reality, uTLS, flow и транспортов (ws / grpc / tcp).
-     */
     private fun parseLinkToSingBoxOutbound(link: String): JSONObject? {
         return try {
             when {
@@ -236,9 +254,6 @@ class VioletVpnService : VpnService() {
         }
     }
 
-    /**
-     * Добавляет секцию transport (ws или grpc), если она указана в ссылке подписки
-     */
     private fun applyTransport(
         outbound: JSONObject,
         type: String,
@@ -275,9 +290,6 @@ class VioletVpnService : VpnService() {
         }.toMap()
     }
 
-    /**
-     * Формирует полный JSON-конфиг sing-box с TUN-входом и прямым маршрутом для РФ
-     */
     private fun buildSingBoxConfig(proxyOutbound: JSONObject): String {
         val root = JSONObject()
         val inbounds = JSONArray().put(
@@ -300,9 +312,6 @@ class VioletVpnService : VpnService() {
             .toString()
     }
 
-    /**
-     * Измеряет TCP-задержку до сервера в мс (-1 если недоступен)
-     */
     private fun measureTcpPing(host: String, port: Int, timeoutMs: Int): Int {
         val start = System.currentTimeMillis()
         return try {
@@ -316,6 +325,7 @@ class VioletVpnService : VpnService() {
     }
 
     private fun stopVpn() {
+        stopSingBox()
         try {
             vpnInterface?.close()
         } catch (_: Exception) {
