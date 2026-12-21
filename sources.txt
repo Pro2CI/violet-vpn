@@ -1,0 +1,5 @@
+# Автоматически проверенные подписки Violet VPN
+https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub1.txt
+https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub2.txt
+https://raw.githubusercontent.com/barry-far/V2ray-Config/main/Sub3.txt
+https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt
